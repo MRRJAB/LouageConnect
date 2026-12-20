@@ -1,0 +1,94 @@
+# ---------------------------------------------------------------------------
+# Catalogue statique des stations partenaires de LouageConnect
+# ---------------------------------------------------------------------------
+# Ce fichier remplace volontairement tout annuaire dynamique (pas d'UDDI, pas
+# de registre de services) : l'intégration d'une nouvelle station partenaire
+# consiste à ajouter une entrée ici, puis à redémarrer la plateforme.
+#
+# Il décrit UNIQUEMENT la façon de joindre chaque station :
+#   - le protocole et l'adresse du service Web ;
+#   - l'adresse du contrat (WSDL ou OpenAPI) ;
+#   - la version de contrat attendue ;
+#   - les délais d'attente et la politique de reprise ;
+#   - la RÉFÉRENCE (nom de variable d'environnement) du secret d'accès.
+#
+# Il ne contient aucune donnée métier : ni destination, ni tarif, ni
+# disponibilité. Ces informations sont obtenues exclusivement en appelant les
+# services Web des stations.
+# ---------------------------------------------------------------------------
+
+version_catalogue: "1.0.0"
+
+# Valeurs appliquées à toute station qui ne les redéfinit pas.
+defauts:
+  delai_connexion_s: 3.0
+  delai_lecture_s: 8.0
+  delai_total_s: 12.0
+  tentatives_max: 3            # 1 appel + 2 reprises au maximum
+  attente_initiale_s: 0.4      # recul exponentiel : 0,4 s puis 0,8 s
+  facteur_recul: 2.0
+  seuil_disjoncteur: 4         # échecs consécutifs avant ouverture
+  duree_disjoncteur_s: 20.0    # durée d'ouverture avant nouvel essai
+
+stations:
+
+  - id: gafsa
+    nom: "Station de louage de Gafsa"
+    ville: "Gafsa"
+    protocole: SOAP
+    actif: true
+    version_contrat_attendue: "1.0.0"
+    # Service SOAP 1.1 / 1.2, contrat décrit par un WSDL et un XSD.
+    base_url: "http://127.0.0.1:8081"
+    adresse_service: "http://127.0.0.1:8081/ws"
+    adresse_contrat: "http://127.0.0.1:8081/ws/station.wsdl"
+    adresse_schema: "http://127.0.0.1:8081/ws/station-gafsa.xsd"
+    espace_noms: "http://louageconnect.tn/station/gafsa"
+    # Liaison choisie explicitement dans le WSDL, au lieu de dépendre de
+    # l'ordre des ports. La station ne publie que la liaison SOAP 1.1 :
+    # c'est la seule qu'elle sache servir, et son contrat ne promet rien
+    # d'autre.
+    service_wsdl: "StationGafsaService"
+    port_wsdl: "StationGafsaPortSoap11"
+    # En-tête SOAP d'authentification attendu par la station.
+    authentification:
+      type: entete_soap
+      element: Authentification
+      champ_cle: cleService
+      variable_env: LC_CLE_GAFSA
+      valeur_defaut_dev: "dev-cle-service-gafsa"
+    # Identité d'exploitation : sert au simulateur et à l'espace technique
+    # (horloge simulée, départs, passagers présents, réinitialisation).
+    # Elle n'est JAMAIS utilisée pour les appels de consultation ou de
+    # réservation de la plateforme, qui passent par la clé de service.
+    administration:
+      type: entete_soap
+      element: Authentification
+      champ_cle: cleService
+      variable_env: LC_CLE_ADMIN_GAFSA
+      valeur_defaut_dev: "dev-cle-admin-gafsa"
+    # Préfixe des identifiants globaux de cette station (« gafsa:12 »).
+    prefixe_identifiant: "gafsa"
+
+  - id: sfax
+    nom: "Station de louage de Sfax"
+    ville: "Sfax"
+    protocole: REST
+    actif: true
+    version_contrat_attendue: "1.0.0"
+    # Service REST/JSON, contrat décrit par un document OpenAPI 3.
+    base_url: "http://127.0.0.1:8082"
+    adresse_service: "http://127.0.0.1:8082"
+    adresse_contrat: "http://127.0.0.1:8082/openapi.json"
+    adresse_documentation: "http://127.0.0.1:8082/docs"
+    authentification:
+      type: entete_http
+      champ_cle: "X-API-Key"
+      variable_env: LC_CLE_SFAX
+      valeur_defaut_dev: "dev-cle-service-sfax"
+    administration:
+      type: entete_http
+      champ_cle: "X-API-Key"
+      variable_env: LC_CLE_ADMIN_SFAX
+      valeur_defaut_dev: "dev-cle-admin-sfax"
+    prefixe_identifiant: "sfax"

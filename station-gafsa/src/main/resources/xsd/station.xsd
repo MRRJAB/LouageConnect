@@ -1,0 +1,713 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Contrat de service de la station de louage de Gafsa.
+
+  Approche contract-first : ce schéma est la source de vérité. Les classes
+  Java sont générées à partir de ce fichier (jaxb2-maven-plugin), le WSDL est
+  produit par Spring Web Services à partir de ce même schéma, et toutes les
+  requêtes entrantes sont validées contre lui (PayloadValidatingInterceptor).
+
+  Les identifiants de louage sont globaux et préfixés par la station
+  (« gafsa:12 ») afin d'éviter les collisions entre systèmes.
+-->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns:st="http://louageconnect.tn/station/gafsa"
+           targetNamespace="http://louageconnect.tn/station/gafsa"
+           elementFormDefault="qualified"
+           version="1.0.0">
+
+  <!-- =================================================================== -->
+  <!-- Types simples : cycles de vie                                        -->
+  <!-- =================================================================== -->
+  <xs:simpleType name="EtatLouage">
+    <xs:annotation>
+      <xs:documentation>Cycle de vie d'un louage positionné dans une file d'attente.</xs:documentation>
+    </xs:annotation>
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="EN_ATTENTE"/>
+      <xs:enumeration value="EN_REMPLISSAGE"/>
+      <xs:enumeration value="PRESQUE_COMPLET"/>
+      <xs:enumeration value="COMPLET"/>
+      <xs:enumeration value="PRET_A_PARTIR"/>
+      <xs:enumeration value="EN_TRAJET"/>
+      <xs:enumeration value="ARRIVE"/>
+      <xs:enumeration value="INDISPONIBLE"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="EtatReservation">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="TEMPORAIRE"/>
+      <xs:enumeration value="CONFIRMEE"/>
+      <xs:enumeration value="CHECK_IN_EFFECTUE"/>
+      <xs:enumeration value="UTILISEE"/>
+      <xs:enumeration value="ANNULEE"/>
+      <xs:enumeration value="EXPIREE"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="SourceReservation">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="EN_LIGNE"/>
+      <xs:enumeration value="GUICHET"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="QualiteEstimation">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="SUFFISANTE"/>
+      <xs:enumeration value="FAIBLE"/>
+      <xs:enumeration value="INSUFFISANTE"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="IdentifiantLouage">
+    <xs:annotation>
+      <xs:documentation>Identifiant global « gafsa:&lt;id&gt; » ou identifiant local numérique.</xs:documentation>
+    </xs:annotation>
+    <xs:restriction base="xs:string">
+      <xs:pattern value="(gafsa:)?[0-9]{1,9}"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="CodeReservation">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="GFS-[A-Z0-9]{6}"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="NomPersonne">
+    <xs:restriction base="xs:string">
+      <xs:minLength value="2"/>
+      <xs:maxLength value="80"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="NombrePlaces">
+    <xs:restriction base="xs:int">
+      <xs:minInclusive value="1"/>
+      <xs:maxInclusive value="4"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <!-- =================================================================== -->
+  <!-- En-tête SOAP d'authentification interservices                        -->
+  <!-- =================================================================== -->
+  <xs:element name="Authentification">
+    <xs:annotation>
+      <xs:documentation>
+        En-tête SOAP transmis dans le SOAP Header. La plateforme partenaire
+        utilise « cleService » ; un agent de la station utilise « jeton ».
+      </xs:documentation>
+    </xs:annotation>
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="cleService" type="xs:string" minOccurs="0"/>
+        <xs:element name="jeton" type="xs:string" minOccurs="0"/>
+        <xs:element name="correlationId" type="xs:string" minOccurs="0"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <!-- =================================================================== -->
+  <!-- Types métier                                                         -->
+  <!-- =================================================================== -->
+  <xs:complexType name="Disponibilite">
+    <xs:sequence>
+      <xs:element name="louageId" type="xs:string"/>
+      <xs:element name="placesCapacite" type="xs:int"/>
+      <xs:element name="placesLibres" type="xs:int"/>
+      <xs:element name="placesBloquees" type="xs:int"/>
+      <xs:element name="placesReservees" type="xs:int"/>
+      <xs:element name="placesOccupees" type="xs:int"/>
+      <xs:element name="quotaEnLigneRestant" type="xs:int"/>
+      <xs:element name="reservable" type="xs:boolean"/>
+      <xs:element name="etat" type="st:EtatLouage"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="Louage">
+    <xs:sequence>
+      <xs:element name="id" type="xs:string"/>
+      <xs:element name="stationId" type="xs:string"/>
+      <xs:element name="vehiculeId" type="xs:int"/>
+      <xs:element name="immatriculation" type="xs:string"/>
+      <xs:element name="modele" type="xs:string"/>
+      <xs:element name="chauffeurNom" type="xs:string" minOccurs="0"/>
+      <xs:element name="destination" type="xs:string"/>
+      <xs:element name="villeDepart" type="xs:string"/>
+      <xs:element name="etat" type="st:EtatLouage"/>
+      <xs:element name="positionFile" type="xs:int"/>
+      <xs:element name="tarifDt" type="xs:decimal"/>
+      <xs:element name="dureeMinutes" type="xs:int"/>
+      <xs:element name="disponibilite" type="st:Disponibilite"/>
+      <xs:element name="creeLe" type="xs:dateTime"/>
+      <xs:element name="remplissageDebutLe" type="xs:dateTime" minOccurs="0"/>
+      <xs:element name="departLe" type="xs:dateTime" minOccurs="0"/>
+      <xs:element name="arriveeLe" type="xs:dateTime" minOccurs="0"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="Trajet">
+    <xs:sequence>
+      <xs:element name="id" type="xs:string"/>
+      <xs:element name="stationId" type="xs:string"/>
+      <xs:element name="villeDepart" type="xs:string"/>
+      <xs:element name="villeArrivee" type="xs:string"/>
+      <xs:element name="distanceKm" type="xs:double"/>
+      <xs:element name="dureeMinutes" type="xs:int"/>
+      <xs:element name="tarifDt" type="xs:decimal"/>
+      <xs:element name="louagesEnFile" type="xs:int"/>
+      <xs:element name="placesDisponiblesImmediates" type="xs:int"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="Tarif">
+    <xs:sequence>
+      <xs:element name="stationId" type="xs:string"/>
+      <xs:element name="villeDepart" type="xs:string"/>
+      <xs:element name="villeArrivee" type="xs:string"/>
+      <xs:element name="tarifDt" type="xs:decimal"/>
+      <xs:element name="devise" type="xs:string"/>
+      <xs:element name="distanceKm" type="xs:double"/>
+      <xs:element name="dureeMinutes" type="xs:int"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="Reservation">
+    <xs:sequence>
+      <xs:element name="code" type="xs:string"/>
+      <xs:element name="stationId" type="xs:string"/>
+      <xs:element name="louageId" type="xs:string"/>
+      <xs:element name="destination" type="xs:string"/>
+      <xs:element name="villeDepart" type="xs:string"/>
+      <xs:element name="nomPassager" type="xs:string"/>
+      <xs:element name="nbPlaces" type="xs:int"/>
+      <xs:element name="etat" type="st:EtatReservation"/>
+      <xs:element name="source" type="st:SourceReservation"/>
+      <xs:element name="tarifTotalDt" type="xs:decimal"/>
+      <xs:element name="creeLe" type="xs:dateTime"/>
+      <xs:element name="expireLe" type="xs:dateTime" minOccurs="0"/>
+      <xs:element name="confirmeLe" type="xs:dateTime" minOccurs="0"/>
+      <xs:element name="checkinLe" type="xs:dateTime" minOccurs="0"/>
+      <xs:element name="clotureLe" type="xs:dateTime" minOccurs="0"/>
+      <xs:element name="motif" type="xs:string" minOccurs="0"/>
+      <xs:element name="correlationId" type="xs:string" minOccurs="0"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="HistoriqueDepart">
+    <xs:sequence>
+      <xs:element name="id" type="xs:int"/>
+      <xs:element name="destination" type="xs:string"/>
+      <xs:element name="immatriculation" type="xs:string" minOccurs="0"/>
+      <xs:element name="departLe" type="xs:dateTime"/>
+      <xs:element name="arriveeLe" type="xs:dateTime" minOccurs="0"/>
+      <xs:element name="dureeRemplissageMinutes" type="xs:double" minOccurs="0"/>
+      <xs:element name="nbPassagers" type="xs:int"/>
+      <xs:element name="capacite" type="xs:int"/>
+      <xs:element name="tauxOccupation" type="xs:double"/>
+      <xs:element name="jourSemaine" type="xs:int"/>
+      <xs:element name="creneauHeure" type="xs:int"/>
+      <xs:element name="origine" type="xs:string"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="EntreeFile">
+    <xs:sequence>
+      <xs:element name="rang" type="xs:int"/>
+      <xs:element name="louageId" type="xs:string"/>
+      <xs:element name="immatriculation" type="xs:string"/>
+      <xs:element name="etat" type="st:EtatLouage"/>
+      <xs:element name="placesLibres" type="xs:int"/>
+      <xs:element name="placesOccupees" type="xs:int"/>
+      <xs:element name="capacite" type="xs:int"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="OrdreDepart">
+    <xs:sequence>
+      <xs:element name="destination" type="xs:string"/>
+      <xs:element name="villeDepart" type="xs:string"/>
+      <xs:element name="tarifDt" type="xs:decimal"/>
+      <xs:element name="dureeMinutes" type="xs:int"/>
+      <xs:element name="file" type="st:EntreeFile" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="EstimationAttente">
+    <xs:sequence>
+      <xs:element name="louageId" type="xs:string"/>
+      <xs:element name="destination" type="xs:string"/>
+      <xs:element name="placesManquantes" type="xs:int"/>
+      <xs:element name="tauxArriveeParHeure" type="xs:double" minOccurs="0"/>
+      <xs:element name="minutesEstimees" type="xs:double" minOccurs="0"/>
+      <xs:element name="minutesMin" type="xs:double" minOccurs="0"/>
+      <xs:element name="minutesMax" type="xs:double" minOccurs="0"/>
+      <xs:element name="qualite" type="st:QualiteEstimation"/>
+      <xs:element name="methode" type="xs:string"/>
+      <xs:element name="observations" type="xs:int"/>
+      <xs:element name="explication" type="xs:string"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="Chauffeur">
+    <xs:sequence>
+      <xs:element name="id" type="xs:int"/>
+      <xs:element name="nom" type="xs:string"/>
+      <xs:element name="telephone" type="xs:string"/>
+      <xs:element name="numeroPermis" type="xs:string"/>
+      <xs:element name="actif" type="xs:boolean"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="Vehicule">
+    <xs:sequence>
+      <xs:element name="id" type="xs:int"/>
+      <xs:element name="immatriculation" type="xs:string"/>
+      <xs:element name="modele" type="xs:string"/>
+      <xs:element name="capacite" type="xs:int"/>
+      <xs:element name="chauffeurId" type="xs:int" minOccurs="0"/>
+      <xs:element name="chauffeurNom" type="xs:string" minOccurs="0"/>
+      <xs:element name="actif" type="xs:boolean"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="Destination">
+    <xs:sequence>
+      <xs:element name="id" type="xs:int"/>
+      <xs:element name="ville" type="xs:string"/>
+      <xs:element name="distanceKm" type="xs:double"/>
+      <xs:element name="dureeMinutes" type="xs:int"/>
+      <xs:element name="tarifDt" type="xs:decimal"/>
+      <xs:element name="actif" type="xs:boolean"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="Passager">
+    <xs:sequence>
+      <xs:element name="id" type="xs:int"/>
+      <xs:element name="louageId" type="xs:string"/>
+      <xs:element name="nom" type="xs:string"/>
+      <xs:element name="nbPlaces" type="xs:int"/>
+      <xs:element name="origine" type="xs:string"/>
+      <xs:element name="enregistreLe" type="xs:dateTime"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="EtatHorloge">
+    <xs:sequence>
+      <xs:element name="mode" type="xs:string"/>
+      <xs:element name="vitesse" type="xs:double"/>
+      <xs:element name="maintenant" type="xs:dateTime"/>
+      <xs:element name="referenceSimulee" type="xs:dateTime" minOccurs="0"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <!-- =================================================================== -->
+  <!-- Opérations : consultation                                            -->
+  <!-- =================================================================== -->
+  <xs:element name="GetTrajetsRequest">
+    <xs:complexType>
+      <xs:sequence/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="GetTrajetsResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="trajet" type="st:Trajet" minOccurs="0" maxOccurs="unbounded"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="GetLouagesRequest">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="destination" type="xs:string" minOccurs="0"/>
+        <xs:element name="etat" type="st:EtatLouage" minOccurs="0"/>
+        <xs:element name="actifsSeulement" type="xs:boolean" minOccurs="0"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="GetLouagesResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="louage" type="st:Louage" minOccurs="0" maxOccurs="unbounded"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="GetDisponibiliteRequest">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="louageId" type="st:IdentifiantLouage"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="GetDisponibiliteResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="disponibilite" type="st:Disponibilite"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="GetTarifRequest">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="destination" type="xs:string" minOccurs="0"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="GetTarifResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="tarif" type="st:Tarif" minOccurs="0" maxOccurs="unbounded"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="GetOrdreDepartRequest">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="destination" type="xs:string" minOccurs="0"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="GetOrdreDepartResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="ordreDepart" type="st:OrdreDepart" minOccurs="0" maxOccurs="unbounded"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="GetHistoriqueDepartsRequest">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="destination" type="xs:string" minOccurs="0"/>
+        <xs:element name="limite" type="xs:int" minOccurs="0"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="GetHistoriqueDepartsResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="depart" type="st:HistoriqueDepart" minOccurs="0" maxOccurs="unbounded"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="GetEstimationAttenteRequest">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="louageId" type="st:IdentifiantLouage"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="GetEstimationAttenteResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="estimation" type="st:EstimationAttente"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <!-- =================================================================== -->
+  <!-- Opérations : réservations                                            -->
+  <!-- =================================================================== -->
+  <xs:element name="ReserverPlaceRequest">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="louageId" type="st:IdentifiantLouage"/>
+        <xs:element name="nomPassager" type="st:NomPersonne"/>
+        <xs:element name="telephone" type="xs:string" minOccurs="0"/>
+        <xs:element name="nbPlaces" type="st:NombrePlaces" minOccurs="0"/>
+        <xs:element name="source" type="st:SourceReservation" minOccurs="0"/>
+        <xs:element name="correlationId" type="xs:string" minOccurs="0"/>
+        <xs:element name="cleIdempotence" type="xs:string" minOccurs="0"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="ReserverPlaceResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="reservation" type="st:Reservation"/>
+        <xs:element name="dejaExistante" type="xs:boolean"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="GetReservationRequest">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="code" type="xs:string"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="GetReservationResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="reservation" type="st:Reservation"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="ConfirmerReservationRequest">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="code" type="xs:string"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="ConfirmerReservationResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="reservation" type="st:Reservation"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="AnnulerReservationRequest">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="code" type="xs:string"/>
+        <xs:element name="motif" type="xs:string" minOccurs="0"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="AnnulerReservationResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="reservation" type="st:Reservation"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="CheckInPassagerRequest">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="code" type="xs:string"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="CheckInPassagerResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="reservation" type="st:Reservation"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <!-- =================================================================== -->
+  <!-- Opérations : exploitation de la station                              -->
+  <!-- =================================================================== -->
+  <xs:element name="EnregistrerPassagerRequest">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="louageId" type="st:IdentifiantLouage"/>
+        <xs:element name="nom" type="st:NomPersonne"/>
+        <xs:element name="nbPlaces" type="st:NombrePlaces" minOccurs="0"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="EnregistrerPassagerResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="passager" type="st:Passager"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="ConfirmerDepartRequest">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="louageId" type="st:IdentifiantLouage"/>
+        <xs:element name="force" type="xs:boolean" minOccurs="0"/>
+        <xs:element name="motif" type="xs:string" minOccurs="0"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="ConfirmerDepartResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="louage" type="st:Louage"/>
+        <xs:element name="reservationLiberee" type="xs:string" minOccurs="0" maxOccurs="unbounded"/>
+        <xs:element name="louageSuivant" type="xs:string" minOccurs="0"/>
+        <xs:element name="dureeRemplissageMinutes" type="xs:double" minOccurs="0"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="ConfirmerArriveeRequest">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="louageId" type="st:IdentifiantLouage"/>
+        <xs:element name="motif" type="xs:string" minOccurs="0"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="ConfirmerArriveeResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="louage" type="st:Louage"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="CreerLouageRequest">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="vehiculeId" type="xs:int"/>
+        <xs:element name="destinationId" type="xs:int"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="CreerLouageResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="louage" type="st:Louage"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="DeclarerIndisponibleRequest">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="louageId" type="st:IdentifiantLouage"/>
+        <xs:element name="motif" type="xs:string"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="DeclarerIndisponibleResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="louage" type="st:Louage"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <!-- =================================================================== -->
+  <!-- Opérations : référentiel                                             -->
+  <!-- =================================================================== -->
+  <xs:element name="GetChauffeursRequest">
+    <xs:complexType><xs:sequence/></xs:complexType>
+  </xs:element>
+  <xs:element name="GetChauffeursResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="chauffeur" type="st:Chauffeur" minOccurs="0" maxOccurs="unbounded"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="GetVehiculesRequest">
+    <xs:complexType><xs:sequence/></xs:complexType>
+  </xs:element>
+  <xs:element name="GetVehiculesResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="vehicule" type="st:Vehicule" minOccurs="0" maxOccurs="unbounded"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="GetDestinationsRequest">
+    <xs:complexType><xs:sequence/></xs:complexType>
+  </xs:element>
+  <xs:element name="GetDestinationsResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="destination" type="st:Destination" minOccurs="0" maxOccurs="unbounded"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <!-- =================================================================== -->
+  <!-- Opérations : santé, administration, simulation                       -->
+  <!-- =================================================================== -->
+  <xs:element name="GetSanteRequest">
+    <xs:complexType><xs:sequence/></xs:complexType>
+  </xs:element>
+  <xs:element name="GetSanteResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="statut" type="xs:string"/>
+        <xs:element name="stationId" type="xs:string"/>
+        <xs:element name="stationNom" type="xs:string"/>
+        <xs:element name="ville" type="xs:string"/>
+        <xs:element name="versionContrat" type="xs:string"/>
+        <xs:element name="protocole" type="xs:string"/>
+        <xs:element name="baseDeDonnees" type="xs:string"/>
+        <xs:element name="louagesActifs" type="xs:int"/>
+        <xs:element name="evenementsEnAttente" type="xs:int"/>
+        <xs:element name="horloge" type="st:EtatHorloge"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="ReglerHorlogeRequest">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="referenceSimulee" type="xs:dateTime" minOccurs="0"/>
+        <xs:element name="vitesse" type="xs:double" minOccurs="0"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="ReglerHorlogeResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="horloge" type="st:EtatHorloge"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="BalayerExpirationsRequest">
+    <xs:complexType><xs:sequence/></xs:complexType>
+  </xs:element>
+  <xs:element name="BalayerExpirationsResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="code" type="xs:string" minOccurs="0" maxOccurs="unbounded"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="ReinitialiserRequest">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="confirmation" type="xs:string"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="ReinitialiserResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="statut" type="xs:string"/>
+        <xs:element name="chauffeurs" type="xs:int"/>
+        <xs:element name="vehicules" type="xs:int"/>
+        <xs:element name="destinations" type="xs:int"/>
+        <xs:element name="arriveesHistoriques" type="xs:int"/>
+        <xs:element name="departsHistoriques" type="xs:int"/>
+        <xs:element name="louagesEnFile" type="xs:int"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <!-- =================================================================== -->
+  <!-- Détail de SOAP Fault métier                                          -->
+  <!-- =================================================================== -->
+  <xs:element name="ErreurMetier">
+    <xs:annotation>
+      <xs:documentation>Détail placé dans le SOAP Fault en cas d'erreur fonctionnelle.</xs:documentation>
+    </xs:annotation>
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="code" type="xs:string"/>
+        <xs:element name="message" type="xs:string"/>
+        <xs:element name="details" type="xs:string" minOccurs="0"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+</xs:schema>

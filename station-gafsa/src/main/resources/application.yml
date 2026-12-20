@@ -1,0 +1,64 @@
+# Configuration de la station de louage de Gafsa.
+# Les secrets proviennent de variables d'environnement ; les valeurs par
+# défaut ne servent qu'au développement local sur cette machine.
+server:
+  port: ${GAFSA_PORT:8081}
+  address: 127.0.0.1          # service limité au réseau local, jamais exposé
+  error:
+    include-message: always
+  servlet:
+    encoding:
+      charset: UTF-8
+      force: true
+
+spring:
+  application:
+    name: station-gafsa
+  main:
+    banner-mode: off
+  jackson:
+    default-property-inclusion: non_null
+  mvc:
+    problemdetails:
+      enabled: false
+
+station:
+  id: gafsa
+  nom: Station de Gafsa
+  ville: Gafsa
+  version-contrat: 1.0.0
+  # Chemin relatif : la base reste dans le dossier data/ du projet
+  chemin-base: ${GAFSA_DB:../data/gafsa.db}
+  # Secrets
+  cle-service: ${GAFSA_SERVICE_KEY:dev-cle-service-gafsa}
+  cle-admin: ${GAFSA_ADMIN_KEY:dev-cle-admin-gafsa}
+  jwt-secret: ${GAFSA_JWT_SECRET:dev-gafsa-jwt-secret-a-changer}
+  jwt-duree-minutes: 480
+  mot-de-passe-agent: ${GAFSA_AGENT_PASSWORD:agent-gafsa-2026}
+  # Webhooks vers LouageConnect (la station reste autonome s'il est arrêté)
+  webhook-url: ${LOUAGECONNECT_WEBHOOK:http://127.0.0.1:8000/webhooks/stations}
+  webhook-cle: ${LOUAGECONNECT_WEBHOOK_KEY:dev-cle-webhook}
+  webhook-actif: ${WEBHOOK_ACTIF:true}
+  webhook-tentatives-max: 8
+  cors-origines:
+    - http://localhost:5173
+    - http://127.0.0.1:5173
+    - http://localhost:4173
+    - http://127.0.0.1:4173
+  # Règles métier explicites et configurables
+  regles:
+    seuil-presque-complet: ${SEUIL_PRESQUE_COMPLET:2}
+    duree-blocage-secondes: ${DUREE_BLOCAGE_SECONDES:180}
+    delai-presentation-secondes: ${DELAI_PRESENTATION_SECONDES:1800}
+    quota-reservation-en-ligne: ${QUOTA_RESERVATION_EN_LIGNE:0.75}
+    occupation-min-depart-force: ${OCCUPATION_MIN_DEPART_FORCE:0.625}
+    places-max-par-reservation: 4
+
+logging:
+  level:
+    root: INFO
+    tn.louageconnect.gafsa: INFO
+    org.springframework.ws.server.MessageTracing.sent: INFO
+    org.springframework.ws.server.MessageTracing.received: INFO
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level [%logger{25}] %msg%n"

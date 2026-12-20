@@ -1,0 +1,27 @@
+# Secrets : seul « secrets.exemple.ps1 » est partageable.
+scripts/secrets.ps1
+*.env
+.env
+
+# Environnements et dépendances
+.venv/
+node_modules/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Outils portables (JDK et Maven) : trop volumineux, à redéposer sur le poste
+tools/
+
+# Produits de construction
+station-gafsa/target/
+louage-web/dist/
+
+# Bases de données locales et journaux d'exécution
+data/*.db
+data/*.db-shm
+data/*.db-wal
+journaux/
+
+# Résultats d'exécution du simulateur : regénérables
+simulateur/resultats/
